@@ -6,9 +6,8 @@ O projeto utiliza Machine Learning para classificar o nível de obesidade a part
 
 ## Aplicação publicada
 
-- **Aplicação Streamlit:** [Aplicação](https://postech-fase4-g22-nivel-obesidade.streamlit.app/)
-- **Dashboard analítico:** [Dashboard](https://postech-fase4-g22-nivel-obesidade.streamlit.app/Dashboard)
-- **Repositório GitHub:** [postech-fase4-g22](https://github.com/laurarossati/postech-fase4-g22)
+- **Aplicação Streamlit:** `preencher após a publicação`
+- **Repositório GitHub:** [Fase4-Grupo22](https://github.com/Jooohnwss/Fase4-Grupo22)
 - **Vídeo de apresentação:** `preencher após a gravação`
 
 ## Objetivo
@@ -118,7 +117,9 @@ O arquivo contém:
 
 ## Features utilizadas pelo modelo
 
-Após o processo de preparação, o modelo utiliza oito features:
+Após o processo de preparação, o modelo utiliza as 14 features abaixo — as
+16 variáveis originais da base, menos `Height` e `Weight` (substituídas por
+`BMI`, que as combina):
 
 - `Age`;
 - `BMI`;
@@ -127,7 +128,37 @@ Após o processo de preparação, o modelo utiliza oito features:
 - `FCVC`;
 - `CAEC_freq`;
 - `CALC_freq`;
-- `MTRANS_Public_Transportation`.
+- `MTRANS_Public_Transportation`;
+- `flag_smoke`;
+- `NCP`;
+- `CH2O`;
+- `flag_scc`;
+- `TUE`;
+- `FAF`.
+
+### Histórico: por que todas as 16 variáveis originais foram incorporadas
+
+O modelo inicialmente usava só 8 dessas features, deixando de fora `SMOKE`,
+`NCP`, `CH2O`, `SCC`, `TUE` e `FAF`. Testamos empiricamente adicioná-las,
+reproduzindo o split de treino/validação/teste real usado pelo artefato
+publicado (`bases_preparadas/`):
+
+| Cenário (mesmo split real do modelo, mesmos hiperparâmetros) | Acurácia no teste |
+|---|---|
+| Antes (8 features) | 96,82% (304/314) |
+| Com as 5 extras (13 features) | 96,82% (304/314) |
+| Com as 6 extras (14 features, incl. `FAF`) | 96,82% (304/314) |
+
+Resultado: **nenhum ganho de acurácia** em nenhum cenário — todas as
+versões acertam exatamente os mesmos 304 de 314 registros de teste. As
+variáveis extras chegam a ser usadas pelas árvores (importância individual
+entre 1,3% e 2,4%, contra 38-43% do BMI), mas não mudavam nenhuma predição
+no holdout — consistente com o fato de que as classes desta base são
+majoritariamente determinadas pelo BMI (ver seção sobre target leakage).
+Como não havia ganho nem perda de desempenho ao incluir as variáveis
+restantes, e o desafio não exige (mas também não proíbe) usar todas as
+variáveis da base, o Grupo 22 decidiu incorporá-las — o modelo final usa
+as 14 features acima.
 
 ## Aplicação Streamlit
 
@@ -205,6 +236,8 @@ postech-fase4-g22/
 ├── app.py
 ├── requirements.txt
 ├── verificar_projeto.py
+├── Dockerfile
+├── .dockerignore
 ├── README.md
 │
 ├── pages/
@@ -258,6 +291,30 @@ Para executar:
 python verificar_projeto.py
 ```
 
+## Executando com Docker
+
+A aplicação também pode rodar containerizada, sem precisar instalar Python
+ou dependências na máquina — só o Docker.
+
+Build da imagem:
+
+```bash
+docker build -t obesidade-app .
+```
+
+Executar o container:
+
+```bash
+docker run -p 8501:8501 obesidade-app
+```
+
+Acesse em `http://localhost:8501`. O `Dockerfile` usa `python:3.12-slim`,
+instala o `requirements.txt` e sobe o Streamlit com
+`--server.address=0.0.0.0` (necessário para expor a porta para fora do
+container). Os notebooks em `modelagem/` ficam de fora da imagem
+(`.dockerignore`) — eles são material de desenvolvimento/documentação, não
+fazem parte do runtime da aplicação.
+
 ## Limitações
 
 - A base é acadêmica e parcialmente sintética.
@@ -268,11 +325,12 @@ python verificar_projeto.py
 
 ## Tecnologias utilizadas
 
-- Python 3.13;
+- Python 3.12;
 - pandas;
 - NumPy;
 - scikit-learn;
 - XGBoost;
 - joblib;
 - Plotly;
-- Streamlit.
+- Streamlit;
+- Docker.

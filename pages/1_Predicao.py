@@ -2,21 +2,47 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from src.config import CLASS_COLORS
+from src.config import CLASS_LABELS, CLASS_ORDER
 from src.model_service import load_artifact, predict_patient
-
-
-st.set_page_config(
-    page_title="Predição individual",
-    page_icon="🧍",
-    layout="wide",
+from src.theme import (
+    RAIO_BARRA,
+    botao_tema,
+    estilizar_cards,
+    logo_fiap,
+    paleta_classes,
+    rodape_sidebar,
 )
 
-st.title("Predição individual")
-st.write(
-    "Preencha os campos abaixo. O modelo calculará as probabilidades para "
-    "cada uma das sete classes."
-)
+st.set_page_config(layout="wide")
+logo_fiap()
+rodape_sidebar()
+
+header_left, header_right = st.columns([5, 1])
+with header_left:
+    st.title("Predição individual")
+    st.write(
+        "Preencha os campos abaixo. O modelo calculará as probabilidades para "
+        "cada uma das sete classes."
+    )
+with header_right:
+    tema_atual = botao_tema()
+
+class_order_labels = [CLASS_LABELS[name] for name in CLASS_ORDER]
+CLASS_COLORS = paleta_classes(tema_atual, class_order_labels)
+
+with st.expander("Como usar esta página", expanded=True):
+    passos = [
+        ("1", "Dados físicos", "Preencha idade, altura, peso, gênero e histórico familiar."),
+        ("2", "Hábitos", "Informe vegetais, alimentos entre refeições, álcool, transporte, tabagismo, refeições, água, calorias, tempo de tela e atividade física."),
+        ("3", "Calcular", "Clique em **Calcular classificação** para enviar os dados ao modelo."),
+        ("4", "Resultado", "Veja a classe estimada, o BMI calculado e o gráfico de probabilidades."),
+    ]
+    passo_cols = st.columns(4)
+    for coluna, (numero, titulo, descricao) in zip(passo_cols, passos):
+        with coluna:
+            with st.container(border=True):
+                st.markdown(f"**{numero}. {titulo}**")
+                st.caption(descricao)
 
 gender_options = {
     "Feminino": "Female",
@@ -39,9 +65,31 @@ transport_options = {
     "Bicicleta": "Bike",
     "Motocicleta": "Motorbike",
 }
+meals_options = {
+    "1 refeição": 1,
+    "2 refeições": 2,
+    "3 refeições": 3,
+    "4 ou mais refeições": 4,
+}
+water_options = {
+    "Baixo (<1L)": 1,
+    "Médio (1-2L)": 2,
+    "Alto (>2L)": 3,
+}
+screen_time_options = {
+    "Baixo (0-2h)": 0,
+    "Médio (3-5h)": 1,
+    "Alto (>5h)": 2,
+}
+activity_options = {
+    "Nenhuma": 0,
+    "Baixa": 1,
+    "Média": 2,
+    "Alta": 3,
+}
 
 with st.form("patient_form"):
-    left, right = st.columns(2)
+    left, middle, right = st.columns(3)
 
     with left:
         age = st.number_input(
@@ -76,7 +124,7 @@ with st.form("patient_form"):
             options=list(yes_no_options),
         )
 
-    with right:
+    with middle:
         fcvc = st.selectbox(
             "Frequência de consumo de vegetais",
             options=[1, 2, 3],
@@ -102,6 +150,38 @@ with st.form("patient_form"):
             options=list(transport_options),
         )
 
+    with right:
+        smoke_label = st.selectbox(
+            "Fumante?",
+            options=list(yes_no_options),
+            index=1,
+        )
+        meals_label = st.selectbox(
+            "Número de refeições principais por dia",
+            options=list(meals_options),
+            index=2,
+        )
+        water_label = st.selectbox(
+            "Consumo diário de água",
+            options=list(water_options),
+            index=1,
+        )
+        scc_label = st.selectbox(
+            "Monitora calorias consumidas?",
+            options=list(yes_no_options),
+            index=1,
+        )
+        screen_time_label = st.selectbox(
+            "Tempo diário de uso de telas",
+            options=list(screen_time_options),
+            index=0,
+        )
+        activity_label = st.selectbox(
+            "Frequência de atividade física",
+            options=list(activity_options),
+            index=1,
+        )
+
     submitted = st.form_submit_button(
         "Calcular classificação",
         type="primary",
@@ -121,6 +201,12 @@ if submitted:
                 "CAEC": frequency_options[caec_label],
                 "CALC": frequency_options[calc_label],
                 "MTRANS": transport_options[transport_label],
+                "SMOKE": yes_no_options[smoke_label],
+                "NCP": meals_options[meals_label],
+                "CH2O": water_options[water_label],
+                "SCC": yes_no_options[scc_label],
+                "TUE": screen_time_options[screen_time_label],
+                "FAF": activity_options[activity_label],
             }
         ]
     )
@@ -144,6 +230,7 @@ if submitted:
         f"{probability_pct:.1f}%",
     )
     bmi_col.metric("BMI calculado", f"{bmi:.1f} kg/m²")
+    estilizar_cards(tema_atual)
 
     outside_training_range = (
         age > 61
@@ -179,6 +266,7 @@ if submitted:
     figure.update_traces(
         texttemplate="%{text:.1f}%",
         textposition="outside",
+        marker_cornerradius=RAIO_BARRA,
     )
     figure.update_layout(
         showlegend=False,
@@ -187,7 +275,7 @@ if submitted:
     )
     st.plotly_chart(figure, width="stretch")
 
-    with st.expander("Ver as oito features enviadas ao modelo"):
+    with st.expander("Ver as quatorze features enviadas ao modelo"):
         st.dataframe(
             result["model_input"],
             width="stretch",
@@ -202,7 +290,7 @@ st.info(
 with st.expander("Informações sobre o modelo"):
     artifact = load_artifact()
     st.write(
-        "Modelo XGBoost multiclasse treinado com oito features. "
+        "Modelo XGBoost multiclasse treinado com quatorze features. "
         f"Acurácia no teste holdout: "
         f"{artifact['metricas_treinamento'].loc['Teste', 'Accuracy']:.1%}."
     )

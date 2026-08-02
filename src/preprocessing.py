@@ -15,7 +15,7 @@ def prepare_model_input(
     input_columns: list[str],
     fill_values: dict,
 ) -> pd.DataFrame:
-    """Transforma dados brutos nas oito features esperadas pelo modelo."""
+    """Transforma dados brutos nas features esperadas pelo modelo."""
     if raw_data.empty:
         raise ValueError("Nenhum registro foi informado.")
 
@@ -60,7 +60,10 @@ def prepare_model_input(
                 f"Valores inválidos em {column}: {invalid_values}"
             )
 
-    for column in ["Age", "Height", "Weight", "FCVC"]:
+    numeric_columns = [
+        "Age", "Height", "Weight", "FCVC", "NCP", "CH2O", "TUE", "FAF",
+    ]
+    for column in numeric_columns:
         normalized_values = df[column].astype("string").str.replace(
             ",",
             ".",
@@ -68,8 +71,11 @@ def prepare_model_input(
         )
         df[column] = pd.to_numeric(normalized_values, errors="coerce")
 
-    if df[["Age", "Height", "Weight", "FCVC"]].isna().any().any():
-        raise ValueError("Idade, altura, peso e FCVC devem ser numéricos.")
+    if df[numeric_columns].isna().any().any():
+        raise ValueError(
+            "Idade, altura, peso, FCVC, NCP, CH2O, TUE e FAF devem ser "
+            "numéricos."
+        )
 
     if (df["Height"] <= 0).any() or (df["Weight"] <= 0).any():
         raise ValueError("Altura e peso devem ser maiores que zero.")
@@ -85,6 +91,8 @@ def prepare_model_input(
         df["MTRANS"] == "Public_Transportation"
     ).astype(int)
     df["BMI"] = df["Weight"] / (df["Height"] ** 2)
+    df["flag_smoke"] = df["SMOKE"].map({"yes": 1, "no": 0})
+    df["flag_scc"] = df["SCC"].map({"yes": 1, "no": 0})
 
     model_input = df.reindex(columns=input_columns)
     model_input = model_input.replace([np.inf, -np.inf], np.nan)

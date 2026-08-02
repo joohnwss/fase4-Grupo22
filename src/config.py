@@ -15,6 +15,12 @@ RAW_REQUIRED_COLUMNS = [
     "CAEC",
     "CALC",
     "MTRANS",
+    "SMOKE",
+    "NCP",
+    "CH2O",
+    "SCC",
+    "TUE",
+    "FAF",
 ]
 
 CLASS_ORDER = [
@@ -66,6 +72,8 @@ ALLOWED_CATEGORIES = {
         "Public_Transportation",
         "Walking",
     },
+    "SMOKE": {"yes", "no"},
+    "SCC": {"yes", "no"},
 }
 
 OBESITY_CLASSES = {

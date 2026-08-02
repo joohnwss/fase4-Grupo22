@@ -2,23 +2,34 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from sklearn.metrics import classification_report
+from sklearn.metrics import classification_report, recall_score
 
+from src.charts import (
+    grafico_bmi_por_classe,
+    grafico_distribuicao_classes,
+    grafico_matriz_correlacao,
+    grafico_percentual_por_historico,
+    grafico_scatter_idade_bmi,
+)
 from src.config import (
-    CLASS_COLORS,
     CLASS_LABELS,
     CLASS_ORDER,
     DATA_PATH,
     OBESITY_CLASSES,
 )
 from src.model_service import load_artifact
-
-
-st.set_page_config(
-    page_title="Dashboard analítico",
-    page_icon="📊",
-    layout="wide",
+from src.theme import (
+    RAIO_BARRA,
+    botao_tema,
+    estilizar_cards,
+    logo_fiap,
+    paleta_classes,
+    rodape_sidebar,
 )
+
+st.set_page_config(layout="wide")
+logo_fiap()
+rodape_sidebar()
 
 
 @st.cache_data
@@ -42,38 +53,59 @@ def load_dashboard_data() -> pd.DataFrame:
     data["historico_familiar"] = data["family_history"].map(
         {"yes": "Sim", "no": "Não"}
     )
+
+    mapa_frequencia = {"no": 0, "Sometimes": 1, "Frequently": 2, "Always": 3}
+    data["CAEC_freq"] = data["CAEC"].map(mapa_frequencia)
+    data["CALC_freq"] = data["CALC"].map(mapa_frequencia)
+    data["flag_female"] = (data["Gender"] == "Female").astype(int)
+    data["flag_family_history"] = (
+        data["family_history"] == "yes"
+    ).astype(int)
+    data["flag_smoke"] = (data["SMOKE"] == "yes").astype(int)
+    data["flag_scc"] = (data["SCC"] == "yes").astype(int)
+    data["flag_obesidade"] = data["obesidade"].astype(int)
     return data
 
 
 data = load_dashboard_data()
 artifact = load_artifact()
+class_order_labels = [CLASS_LABELS[name] for name in CLASS_ORDER]
 
-st.title("Dashboard da base de treinamento")
-st.write(
-    "Visão exploratória da base utilizada no projeto e dos resultados do "
-    "modelo de classificação."
-)
+header_left, header_right = st.columns([5, 1])
+with header_left:
+    st.title("Dashboard da base de treinamento")
+    st.write(
+        "Visão exploratória da base utilizada no projeto e dos resultados do "
+        "modelo de classificação."
+    )
+with header_right:
+    tema_atual = botao_tema()
 
-st.sidebar.header("Filtros")
-selected_genders = st.sidebar.multiselect(
-    "Gênero informado na base",
-    options=["Feminino", "Masculino"],
-    default=["Feminino", "Masculino"],
-)
-selected_history = st.sidebar.multiselect(
-    "Histórico familiar de excesso de peso",
-    options=["Sim", "Não"],
-    default=["Sim", "Não"],
-)
-age_range = st.sidebar.slider(
-    "Faixa de idade",
-    min_value=int(data["Age"].min()),
-    max_value=int(np.ceil(data["Age"].max())),
-    value=(
-        int(data["Age"].min()),
-        int(np.ceil(data["Age"].max())),
-    ),
-)
+CLASS_COLORS = paleta_classes(tema_atual, class_order_labels)
+
+filter_row = st.columns(3)
+with filter_row[0]:
+    selected_genders = st.multiselect(
+        "Gênero informado na base",
+        options=["Feminino", "Masculino"],
+        default=["Feminino", "Masculino"],
+    )
+with filter_row[1]:
+    selected_history = st.multiselect(
+        "Histórico familiar de excesso de peso",
+        options=["Sim", "Não"],
+        default=["Sim", "Não"],
+    )
+with filter_row[2]:
+    age_range = st.slider(
+        "Faixa de idade",
+        min_value=int(data["Age"].min()),
+        max_value=int(np.ceil(data["Age"].max())),
+        value=(
+            int(data["Age"].min()),
+            int(np.ceil(data["Age"].max())),
+        ),
+    )
 
 filtered = data[
     data["genero"].isin(selected_genders)
@@ -87,11 +119,14 @@ if filtered.empty:
 
 obesity_rate = filtered["obesidade"].mean()
 
+st.divider()
+
 kpi1, kpi2, kpi3, kpi4 = st.columns(4)
 kpi1.metric("Registros filtrados", f"{len(filtered):,}".replace(",", "."))
 kpi2.metric("Idade média", f"{filtered['Age'].mean():.1f} anos")
 kpi3.metric("BMI mediano", f"{filtered['BMI'].median():.1f} kg/m²")
 kpi4.metric("Classes de obesidade I-III", f"{obesity_rate:.1%}")
+estilizar_cards(tema_atual)
 
 st.caption(
     "A base é acadêmica e parcialmente sintética. As proporções não devem "
@@ -101,57 +136,28 @@ st.caption(
 st.divider()
 st.subheader("Perfil da base")
 
-distribution = (
-    filtered.groupby("classe", observed=False)
-    .size()
-    .reindex([CLASS_LABELS[name] for name in CLASS_ORDER], fill_value=0)
-    .rename("quantidade")
-    .reset_index()
+st.plotly_chart(
+    grafico_distribuicao_classes(
+        filtered, "classe", class_order_labels, CLASS_COLORS
+    ),
+    width="stretch",
 )
-distribution["percentual"] = (
-    distribution["quantidade"] / distribution["quantidade"].sum() * 100
-)
-
-distribution_chart = px.bar(
-    distribution,
-    x="classe",
-    y="quantidade",
-    color="classe",
-    color_discrete_map=CLASS_COLORS,
-    text="percentual",
-    labels={"classe": "Classe", "quantidade": "Quantidade"},
-    title="Distribuição das classes",
-)
-distribution_chart.update_traces(
-    texttemplate="%{text:.1f}%",
-    textposition="outside",
-)
-distribution_chart.update_layout(showlegend=False, xaxis_tickangle=-25)
-st.plotly_chart(distribution_chart, width="stretch")
 
 left, right = st.columns(2)
 
 with left:
-    bmi_chart = px.box(
-        filtered,
-        x="classe",
-        y="BMI",
-        color="classe",
-        color_discrete_map=CLASS_COLORS,
-        category_orders={
-            "classe": [CLASS_LABELS[name] for name in CLASS_ORDER]
-        },
-        labels={"classe": "Classe", "BMI": "BMI (kg/m²)"},
-        title="Distribuição de BMI por classe",
+    st.plotly_chart(
+        grafico_bmi_por_classe(
+            filtered, "classe", "BMI", class_order_labels, CLASS_COLORS
+        ),
+        width="stretch",
     )
-    bmi_chart.update_layout(showlegend=False, xaxis_tickangle=-30)
-    st.plotly_chart(bmi_chart, width="stretch")
 
 with right:
     activity = (
         filtered.groupby("classe", observed=False)["FAF"]
         .mean()
-        .reindex([CLASS_LABELS[name] for name in CLASS_ORDER])
+        .reindex(class_order_labels)
         .rename("atividade_media")
         .reset_index()
     )
@@ -161,63 +167,73 @@ with right:
         y="atividade_media",
         color="classe",
         color_discrete_map=CLASS_COLORS,
+        category_orders={"classe": class_order_labels},
         labels={
             "classe": "Classe",
             "atividade_media": "Frequência média de atividade física",
         },
         title="Atividade física média por classe",
     )
-    activity_chart.update_layout(showlegend=False, xaxis_tickangle=-30)
+    activity_chart.update_traces(
+        marker_cornerradius=RAIO_BARRA,
+        hovertemplate="<b>%{x}</b><br>Atividade física média: %{y:.2f}<extra></extra>",
+    )
+    activity_chart.update_layout(showlegend=False, xaxis_tickangle=-30, height=340)
     st.plotly_chart(activity_chart, width="stretch")
 
 left, right = st.columns(2)
 
 with left:
-    family_history = (
-        filtered.groupby("historico_familiar")["obesidade"]
-        .mean()
-        .mul(100)
-        .rename("percentual_obesidade")
-        .reset_index()
+    st.plotly_chart(
+        grafico_percentual_por_historico(
+            filtered, "historico_familiar", "obesidade"
+        ),
+        width="stretch",
     )
-    history_chart = px.bar(
-        family_history,
-        x="historico_familiar",
-        y="percentual_obesidade",
-        color="historico_familiar",
-        text="percentual_obesidade",
-        labels={
-            "historico_familiar": "Histórico familiar",
-            "percentual_obesidade": "Registros em classes de obesidade (%)",
-        },
-        title="Classes de obesidade e histórico familiar",
-    )
-    history_chart.update_traces(
-        texttemplate="%{text:.1f}%",
-        textposition="outside",
-    )
-    history_chart.update_layout(showlegend=False, yaxis_range=[0, 100])
-    st.plotly_chart(history_chart, width="stretch")
 
 with right:
-    age_bmi_chart = px.scatter(
-        filtered,
-        x="Age",
-        y="BMI",
-        color="classe",
-        color_discrete_map=CLASS_COLORS,
-        category_orders={
-            "classe": [CLASS_LABELS[name] for name in CLASS_ORDER]
-        },
-        opacity=0.65,
-        labels={
-            "Age": "Idade",
-            "BMI": "BMI (kg/m²)",
-            "classe": "Classe",
-        },
-        title="Relação entre idade, BMI e classe",
+    st.plotly_chart(
+        grafico_scatter_idade_bmi(
+            filtered, "Age", "BMI", "classe", class_order_labels, CLASS_COLORS
+        ),
+        width="stretch",
     )
-    st.plotly_chart(age_bmi_chart, width="stretch")
+
+st.divider()
+st.subheader("Correlação entre variáveis")
+st.caption(
+    "Correlação de Pearson entre as variáveis do modelo e o risco de "
+    "obesidade (classes I-III). Valores próximos de 1 ou -1 indicam "
+    "associação forte; próximos de 0, associação fraca. Correlação não "
+    "implica causalidade."
+)
+
+correlation_columns = {
+    "Age": "Idade",
+    "BMI": "BMI",
+    "FCVC": "Consumo de vegetais",
+    "CAEC_freq": "Alimentos entre refeições",
+    "CALC_freq": "Consumo de álcool",
+    "NCP": "Número de refeições",
+    "CH2O": "Consumo de água",
+    "TUE": "Tempo de tela",
+    "FAF": "Atividade física",
+    "flag_female": "Gênero (feminino)",
+    "flag_family_history": "Histórico familiar",
+    "flag_smoke": "Tabagismo",
+    "flag_scc": "Monitora calorias",
+    "flag_obesidade": "Obesidade (risco)",
+}
+st.plotly_chart(
+    grafico_matriz_correlacao(
+        filtered,
+        list(correlation_columns),
+        correlation_columns,
+        tema_atual,
+        titulo="",
+    ),
+    width="stretch",
+)
 
 st.divider()
 st.subheader("Desempenho do modelo")
@@ -242,6 +258,32 @@ inverse_target = {
     code: name for name, code in artifact["target_map"].items()
 }
 model_classes = artifact["modelo"].classes_
+
+obesity_codes = {
+    code
+    for code, name in inverse_target.items()
+    if name in OBESITY_CLASSES
+}
+y_true_risco = test_y.isin(obesity_codes)
+y_pred_risco = pd.Series(test_prediction).isin(obesity_codes)
+recall_risco = recall_score(y_true_risco, y_pred_risco, zero_division=0)
+
+risk_col1, risk_col2 = st.columns(2)
+risk_col1.metric(
+    "Recall de risco (obesidade I-III)",
+    f"{recall_risco:.1%}",
+    help=(
+        "De todos os registros do teste que realmente estão em alguma classe "
+        "de obesidade (tipo I, II ou III), qual fração o modelo detectou "
+        "corretamente como tal — métrica de negócio: quantos casos de risco "
+        "não passam despercebidos."
+    ),
+)
+risk_col2.metric(
+    "Registros de risco no teste",
+    f"{int(y_true_risco.sum())} de {len(y_true_risco)}",
+)
+estilizar_cards(tema_atual)
 
 report = classification_report(
     test_y,
@@ -290,6 +332,12 @@ with right:
         "CALC_freq": "Consumo de álcool",
         "MTRANS_Public_Transportation": "Transporte público",
         "Age": "Idade",
+        "flag_smoke": "Tabagismo",
+        "NCP": "Número de refeições",
+        "CH2O": "Consumo de água",
+        "flag_scc": "Monitora calorias",
+        "TUE": "Tempo de tela",
+        "FAF": "Atividade física",
     }
     feature_importance["feature_label"] = feature_importance["feature"].map(
         feature_names
@@ -306,8 +354,12 @@ with right:
         },
         title="Importância global das features",
     )
-    importance_chart.update_traces(texttemplate="%{text:.1%}")
-    importance_chart.update_layout(yaxis_title="")
+    importance_chart.update_traces(
+        texttemplate="%{text:.1%}",
+        marker_cornerradius=RAIO_BARRA,
+        hovertemplate="<b>%{y}</b><br>Importância: %{x:.1%}<extra></extra>",
+    )
+    importance_chart.update_layout(yaxis_title="", height=340)
     st.plotly_chart(importance_chart, width="stretch")
 
 st.divider()
@@ -326,6 +378,9 @@ st.markdown(
   importância global.
 - A classe com menor recall no teste é **{lowest_recall_class}**, ainda com
   **{lowest_recall:.1%}**.
+- O recall de risco (detectar corretamente quem está em alguma classe de
+  obesidade) é de **{recall_risco:.1%}** — a métrica mais relevante para uma
+  equipe médica que não quer deixar passar casos de risco.
 - Os padrões apresentados indicam associação dentro desta amostra e não
   demonstram causalidade.
 """

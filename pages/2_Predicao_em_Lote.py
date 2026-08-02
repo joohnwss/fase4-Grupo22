@@ -5,11 +5,16 @@ import hashlib
 from io import StringIO
 
 import pandas as pd
-import plotly.express as px
 import streamlit as st
 
+from src.charts import (
+    grafico_bmi_por_classe,
+    grafico_classes_por_genero,
+    grafico_distribuicao_classes,
+    grafico_percentual_por_historico,
+    grafico_scatter_idade_bmi,
+)
 from src.config import (
-    CLASS_COLORS,
     CLASS_LABELS,
     CLASS_ORDER,
     DATA_PATH,
@@ -17,13 +22,17 @@ from src.config import (
     RAW_REQUIRED_COLUMNS,
 )
 from src.model_service import predict_batch
-
-
-st.set_page_config(
-    page_title="Predição em lote",
-    page_icon="📄",
-    layout="wide",
+from src.theme import (
+    botao_tema,
+    estilizar_cards,
+    logo_fiap,
+    paleta_classes,
+    rodape_sidebar,
 )
+
+st.set_page_config(layout="wide")
+logo_fiap()
+rodape_sidebar()
 
 
 @st.cache_data(show_spinner=False)
@@ -60,15 +69,22 @@ def example_csv() -> bytes:
     return example.to_csv(index=False).encode("utf-8-sig")
 
 
-st.title("Predição em lote")
-st.write(
-    "Envie um arquivo CSV para classificar várias pessoas de uma só vez. "
-    "Após o cálculo, você poderá baixar os resultados e explorar um "
-    "dashboard criado com os dados enviados."
-)
+header_left, header_right = st.columns([5, 1])
+with header_left:
+    st.title("Predição em lote")
+    st.write(
+        "Envie um arquivo CSV para classificar várias pessoas de uma só vez. "
+        "Após o cálculo, você poderá baixar os resultados e explorar um "
+        "dashboard criado com os dados enviados."
+    )
+with header_right:
+    tema_atual = botao_tema()
+
+class_order_labels = [CLASS_LABELS[name] for name in CLASS_ORDER]
+CLASS_COLORS = paleta_classes(tema_atual, class_order_labels)
 
 with st.expander("Formato esperado do arquivo"):
-    st.write("O CSV precisa conter estas nove colunas:")
+    st.write(f"O CSV precisa conter estas {len(RAW_REQUIRED_COLUMNS)} colunas:")
     st.code(", ".join(RAW_REQUIRED_COLUMNS), language=None)
     st.write(
         "Colunas adicionais, como `Obesity`, podem permanecer no arquivo e "
@@ -202,7 +218,6 @@ with dashboard_tab:
     ].isin(OBESITY_CLASSES)
 
     st.subheader("Filtros")
-    filter1, filter2, filter3 = st.columns(3)
 
     present_classes = set(
         dashboard_data["classe_predita"].dropna().astype(str).unique()
@@ -219,13 +234,13 @@ with dashboard_tab:
         dashboard_data["historico_familiar"].dropna().unique().tolist()
     )
 
-    with filter1:
-        selected_classes = st.multiselect(
-            "Classe prevista",
-            options=available_classes,
-            default=available_classes,
-            key=f"batch_classes_{file_key}",
-        )
+    selected_classes = st.multiselect(
+        "Classe prevista",
+        options=available_classes,
+        default=available_classes,
+        key=f"batch_classes_{file_key}",
+    )
+    filter2, filter3 = st.columns(2)
     with filter2:
         selected_genders = st.multiselect(
             "Gênero informado",
@@ -251,171 +266,93 @@ with dashboard_tab:
         st.warning("Nenhum registro corresponde aos filtros selecionados.")
         st.stop()
 
-    kpi1, kpi2, kpi3, kpi4, kpi5 = st.columns(5)
+    kpi1, kpi2, kpi3, kpi4, kpi5 = st.columns([0.8, 1, 1.4, 1.3, 1])
     kpi1.metric(
         "Registros",
         f"{len(filtered):,}".replace(",", "."),
     )
     kpi2.metric(
         "Idade média",
-        f"{filtered['Age_modelo'].mean():.1f} anos",
+        f"{filtered['Age_modelo'].mean():.0f} anos",
     )
     kpi3.metric(
         "BMI mediano",
         f"{filtered['BMI_calculado'].median():.1f} kg/m²",
     )
     kpi4.metric(
-        "Classes de obesidade I-III",
+        "Classes obesidade I-III",
         f"{filtered['obesidade_predita'].mean():.1%}",
     )
     kpi5.metric(
         "Confiança média",
         f"{filtered['probabilidade_predita_pct'].mean():.1f}%",
     )
+    estilizar_cards(tema_atual)
 
-    distribution = (
-        filtered.groupby("classe_predita", observed=False)
-        .size()
-        .reindex(class_labels_ordered, fill_value=0)
-        .rename("quantidade")
-        .reset_index()
+    st.plotly_chart(
+        grafico_distribuicao_classes(
+            filtered,
+            "classe_predita",
+            class_labels_ordered,
+            CLASS_COLORS,
+            titulo="Distribuição das classes previstas",
+        ),
+        width="stretch",
     )
-    distribution["percentual"] = (
-        distribution["quantidade"]
-        / distribution["quantidade"].sum()
-        * 100
-    )
-    distribution_chart = px.bar(
-        distribution,
-        x="classe_predita",
-        y="quantidade",
-        color="classe_predita",
-        color_discrete_map=CLASS_COLORS,
-        text="percentual",
-        labels={
-            "classe_predita": "Classe prevista",
-            "quantidade": "Quantidade",
-        },
-        title="Distribuição das classes previstas",
-    )
-    distribution_chart.update_traces(
-        texttemplate="%{text:.1f}%",
-        textposition="outside",
-    )
-    distribution_chart.update_layout(
-        showlegend=False,
-        xaxis_tickangle=-25,
-    )
-    st.plotly_chart(distribution_chart, width="stretch")
 
     left, right = st.columns(2)
 
     with left:
-        bmi_chart = px.box(
-            filtered,
-            x="classe_predita",
-            y="BMI_calculado",
-            color="classe_predita",
-            color_discrete_map=CLASS_COLORS,
-            category_orders={
-                "classe_predita": class_labels_ordered,
-            },
-            labels={
-                "classe_predita": "Classe prevista",
-                "BMI_calculado": "BMI (kg/m²)",
-            },
-            title="Distribuição de BMI por classe prevista",
+        st.plotly_chart(
+            grafico_bmi_por_classe(
+                filtered,
+                "classe_predita",
+                "BMI_calculado",
+                class_labels_ordered,
+                CLASS_COLORS,
+                titulo="Distribuição de BMI por classe prevista",
+            ),
+            width="stretch",
         )
-        bmi_chart.update_layout(
-            showlegend=False,
-            xaxis_tickangle=-30,
-        )
-        st.plotly_chart(bmi_chart, width="stretch")
 
     with right:
-        age_bmi_chart = px.scatter(
-            filtered,
-            x="Age_modelo",
-            y="BMI_calculado",
-            color="classe_predita",
-            color_discrete_map=CLASS_COLORS,
-            category_orders={
-                "classe_predita": class_labels_ordered,
-            },
-            opacity=0.65,
-            labels={
-                "Age_modelo": "Idade",
-                "BMI_calculado": "BMI (kg/m²)",
-                "classe_predita": "Classe prevista",
-            },
-            title="Relação entre idade, BMI e classe prevista",
+        st.plotly_chart(
+            grafico_scatter_idade_bmi(
+                filtered,
+                "Age_modelo",
+                "BMI_calculado",
+                "classe_predita",
+                class_labels_ordered,
+                CLASS_COLORS,
+                titulo="Relação entre idade, BMI e classe prevista",
+            ),
+            width="stretch",
         )
-        st.plotly_chart(age_bmi_chart, width="stretch")
 
     left, right = st.columns(2)
 
     with left:
-        gender_distribution = (
-            filtered.groupby(
-                ["genero", "classe_predita"],
-                observed=True,
-            )
-            .size()
-            .rename("quantidade")
-            .reset_index()
+        st.plotly_chart(
+            grafico_classes_por_genero(
+                filtered,
+                "genero",
+                "classe_predita",
+                class_labels_ordered,
+                CLASS_COLORS,
+            ),
+            width="stretch",
         )
-        gender_chart = px.bar(
-            gender_distribution,
-            x="genero",
-            y="quantidade",
-            color="classe_predita",
-            color_discrete_map=CLASS_COLORS,
-            category_orders={
-                "classe_predita": class_labels_ordered,
-            },
-            labels={
-                "genero": "Gênero informado",
-                "quantidade": "Quantidade",
-                "classe_predita": "Classe prevista",
-            },
-            title="Classes previstas por gênero informado",
-            barmode="stack",
-        )
-        st.plotly_chart(gender_chart, width="stretch")
 
     with right:
-        family_summary = (
-            filtered.groupby("historico_familiar")[
-                "obesidade_predita"
-            ]
-            .mean()
-            .mul(100)
-            .rename("percentual_obesidade")
-            .reset_index()
+        st.plotly_chart(
+            grafico_percentual_por_historico(
+                filtered,
+                "historico_familiar",
+                "obesidade_predita",
+                titulo="Classes de obesidade e histórico familiar",
+            ),
+            width="stretch",
         )
-        family_chart = px.bar(
-            family_summary,
-            x="historico_familiar",
-            y="percentual_obesidade",
-            color="historico_familiar",
-            text="percentual_obesidade",
-            labels={
-                "historico_familiar": "Histórico familiar",
-                "percentual_obesidade": (
-                    "Registros previstos nas classes de obesidade (%)"
-                ),
-            },
-            title="Classes de obesidade e histórico familiar",
-        )
-        family_chart.update_traces(
-            texttemplate="%{text:.1f}%",
-            textposition="outside",
-        )
-        family_chart.update_layout(
-            showlegend=False,
-            yaxis_range=[0, 100],
-        )
-        st.plotly_chart(family_chart, width="stretch")
 
     st.caption(
         "Os indicadores representam as classificações produzidas pelo modelo "
