@@ -7,7 +7,7 @@ O projeto utiliza Machine Learning para classificar o nível de obesidade a part
 ## Aplicação publicada
 
 - **Aplicação Streamlit:** `preencher após a publicação`
-- **Repositório GitHub:** [Fase4-Grupo22](https://github.com/Jooohnwss/Fase4-Grupo22)
+- **Repositório GitHub:** [fase4-Grupo22](https://github.com/joohnwss/fase4-Grupo22)
 - **Vídeo de apresentação:** `preencher após a gravação`
 
 ## Objetivo
