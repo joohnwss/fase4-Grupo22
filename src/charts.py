@@ -88,6 +88,7 @@ def grafico_scatter_idade_bmi(
         color_discrete_map=cores,
         category_orders={coluna_classe: ordem_classes},
         opacity=0.65,
+        render_mode="svg",
         labels={
             coluna_idade: "Idade",
             coluna_bmi: "BMI (kg/m²)",

@@ -320,6 +320,7 @@ elif secao == "Cruzamentos":
             color_discrete_map=CLASS_COLORS,
             category_orders={"classe": class_order_labels},
             opacity=0.6,
+            render_mode="svg",
             labels={"Height": "Altura (m)", "Weight": "Peso (kg)", "classe": "Classe"},
             title="Análise cruzada: altura, peso e classe",
         )
